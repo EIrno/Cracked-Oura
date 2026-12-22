@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Tray, Menu, nativeImage } from 'electron';
 import path from 'path';
 import { spawn, ChildProcess } from 'child_process';
+import net from 'net';
 
 let mainWindow: BrowserWindow | null;
 let pythonProcess: ChildProcess | null = null;
@@ -8,6 +9,50 @@ let tray: Tray | null = null;
 let isQuitting = false;
 
 const isDev = process.env.NODE_ENV === 'development';
+
+const DEFAULT_API_PORT = 8000;
+let apiPort = DEFAULT_API_PORT;
+
+function isPortFree(port: number): Promise<boolean> {
+    return new Promise((resolve) => {
+        const server = net.createServer();
+        server.once('error', () => resolve(false));
+        server.once('listening', () => server.close(() => resolve(true)));
+        server.listen(port, '127.0.0.1');
+    });
+}
+
+function getFreePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const server = net.createServer();
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            const address = server.address();
+            const port = typeof address === 'object' && address ? address.port : 0;
+            server.close(() => resolve(port));
+        });
+    });
+}
+
+// CRACKED_OURA_PORT pins the backend port. Otherwise the default port is used
+// when free, falling back to any free port so another service on 8000 does not
+// stop the app from starting.
+async function resolveApiPort(): Promise<number> {
+    const requested = process.env.CRACKED_OURA_PORT;
+    if (requested) {
+        const port = Number(requested);
+        if (Number.isInteger(port) && port > 0 && port < 65536) {
+            return port;
+        }
+        logToDesktop(`Ignoring invalid CRACKED_OURA_PORT: ${requested}`);
+    }
+    if (await isPortFree(DEFAULT_API_PORT)) {
+        return DEFAULT_API_PORT;
+    }
+    const port = await getFreePort();
+    logToDesktop(`Port ${DEFAULT_API_PORT} is in use; using ${port} for the backend`);
+    return port;
+}
 
 function createTray() {
     // We are in shell/electron/main.ts (compiled to dist-electron/main.js)
@@ -84,11 +129,11 @@ function createWindow() {
 
     if (isDev) {
         logToDesktop(`Loading DEV URL: ${devUrl}`);
-        mainWindow.loadURL(devUrl);
+        mainWindow.loadURL(`${devUrl}?apiPort=${apiPort}`);
         // mainWindow.webContents.openDevTools();
     } else {
         logToDesktop(`Loading PROD File: ${prodPath}`);
-        mainWindow.loadFile(prodPath).catch(err => {
+        mainWindow.loadFile(prodPath, { query: { apiPort: String(apiPort) } }).catch(err => {
             logToDesktop(`FAILED to load file: ${err.message}`);
         });
     }
@@ -172,7 +217,7 @@ function startPythonBackend() {
             '-m', 'uvicorn',
             'backend.src.api.main:app',
             '--host', '127.0.0.1',
-            '--port', '8000',
+            '--port', String(apiPort),
             '--reload'
         ], {
             cwd: path.join(__dirname, '../../'),
@@ -193,7 +238,7 @@ function startPythonBackend() {
             pythonProcess = spawn(exePath, [], {
                 cwd: path.dirname(exePath), // Run from its own directory to find dependencies/relative files
                 stdio: ['ignore', 'pipe', 'pipe'], // Capture stdout/stderr
-                env: { ...process.env, PORT: '8000' } // Pass port if needed
+                env: { ...process.env, PORT: String(apiPort) }
             });
             logToDesktop(`Backend process spawned with PID: ${pythonProcess ? pythonProcess.pid : 'NULL'}`);
         } catch (spawnError: any) {
@@ -230,7 +275,8 @@ function startPythonBackend() {
     }
 }
 
-app.on('ready', () => {
+app.on('ready', async () => {
+    apiPort = await resolveApiPort();
     startPythonBackend();
     createWindow();
     createTray();

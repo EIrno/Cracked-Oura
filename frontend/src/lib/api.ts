@@ -1,4 +1,14 @@
-const BASE_URL = 'http://localhost:8000';
+const DEFAULT_API_PORT = 8000;
+
+// The Electron shell passes the backend's port as ?apiPort=NNNN; without it
+// (e.g. opened directly) the default port is used.
+function resolveBaseUrl(): string {
+    const port = Number(new URLSearchParams(window.location.search).get('apiPort'));
+    const valid = Number.isInteger(port) && port > 0 && port < 65536;
+    return `http://localhost:${valid ? port : DEFAULT_API_PORT}`;
+}
+
+export const BASE_URL = resolveBaseUrl();
 
 export interface AutomationStatusResponse {
     status: 'idle' | 'login_needed' | 'otp_needed' | 'logged_in' | 'exporting' | 'ready_to_download' | 'downloading' | 'completed' | 'error';
