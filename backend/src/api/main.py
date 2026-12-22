@@ -392,7 +392,7 @@ if __name__ == "__main__":
     if getattr(sys, 'frozen', False):
         try:
             # Production (Frozen)
-            uvicorn.run(app, host="127.0.0.1", port=8000, reload=False)
+            uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PORT", "8000")), reload=False)
         except Exception as e:
             # Emergency logging if startup fails
             from backend.src.paths import get_user_data_dir
@@ -410,4 +410,4 @@ if __name__ == "__main__":
     else:
         # Development
         # Run the server with auto-reload
-        uvicorn.run("backend.src.api.main:app", host="0.0.0.0", port=8000, reload=True, reload_dirs=["backend"])
+        uvicorn.run("backend.src.api.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), reload=True, reload_dirs=["backend"])

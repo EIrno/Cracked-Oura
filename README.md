@@ -106,6 +106,12 @@ npm install
 npm run dev
 ```
 
+### Backend Port
+The desktop app starts the backend on `127.0.0.1:8000`. If that port is already in use, it picks a free port instead and tells the dashboard which one it chose. To pin a port, set `CRACKED_OURA_PORT` before starting the app (in development, set it for `npm run dev` so the Vite proxy uses the same port):
+```bash
+CRACKED_OURA_PORT=8765 npm run dev
+```
+
 ### Build for Production
 To create a standalone application installer:
 ```bash
