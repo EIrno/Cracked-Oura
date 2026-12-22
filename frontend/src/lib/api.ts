@@ -5,6 +5,25 @@ export interface AutomationStatusResponse {
     message?: string;
 }
 
+export interface JobLogEntry {
+    id: number;
+    time: string; // ISO 8601 with offset
+    level: 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
+    logger: string;
+    message: string;
+}
+
+export interface JobLogResponse {
+    session: string; // changes when the backend restarts
+    job: {
+        status: string | null;
+        message: string | null;
+        last_run: string | null;
+        next_run: string | null;
+    };
+    entries: JobLogEntry[];
+}
+
 export interface ChatMessage {
     role: 'user' | 'assistant';
     content: string;
@@ -62,6 +81,15 @@ export const api = {
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Export request failed');
         return data;
+    },
+
+    // Entries newer than `after`; the full buffer when `session` is stale.
+    getJobLogs: async (after = 0, session?: string): Promise<JobLogResponse> => {
+        const params = new URLSearchParams({ after: String(after) });
+        if (session) params.set('session', session);
+        const res = await fetch(`${BASE_URL}/api/automation/logs?${params}`);
+        if (!res.ok) throw new Error('Failed to fetch job logs');
+        return res.json();
     },
 
     checkStatus: async (): Promise<AutomationStatusResponse> => {

@@ -15,6 +15,7 @@ from sqlalchemy import select, func
 
 # Constants and Configuration
 from ..config import config_manager
+from ..log_buffer import log_buffer
 from ..database import get_db, SessionLocal
 from ..models import (
     Sleep, Activity, Readiness, Resilience, SleepSession, Workout, Meditation, 
@@ -184,6 +185,23 @@ async def request_export(background_tasks: BackgroundTasks):
 async def check_status():
     """Returns the current automation status from the persistent config."""
     return config_manager.get_config()
+
+@router.get("/api/automation/logs")
+async def get_automation_logs(after: int = 0, session: Optional[str] = None):
+    """
+    Returns background job activity recorded since the entry id `after`.
+
+    `session` identifies the backend process that issued `after`; if it has
+    restarted, ids start again and the whole buffer is returned instead.
+    """
+    if session != log_buffer.session:
+        after = 0
+    config = config_manager.get_config()
+    return {
+        "session": log_buffer.session,
+        "job": {key: config.get(key) for key in ("status", "message", "last_run", "next_run")},
+        "entries": log_buffer.since(after),
+    }
 
 @router.post("/api/automation/download")
 async def download_export(db: Session = Depends(get_db)):

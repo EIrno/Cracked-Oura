@@ -274,7 +274,7 @@ class OuraAutomator:
         if not self.page:
             return {"status": "error", "message": "Page not initialized"}
 
-        logger.info(f"Submitting OTP: {otp}")
+        logger.info("Submitting OTP...")
         try:
             # Locate OTP Input
             otp_selector = "input[name='otp']"
