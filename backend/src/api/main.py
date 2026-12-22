@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 
 # Configure logging
 from backend.src.paths import get_user_data_dir
+from backend.src.log_buffer import install as install_log_buffer
 import logging
 import os
 
@@ -31,6 +32,7 @@ logging.basicConfig(
         logging.StreamHandler()
     ]
 )
+install_log_buffer()
 logger = logging.getLogger("API")
 logger.info(f"API Starting... Logging to {log_file}")
 
@@ -115,7 +117,7 @@ async def submit_otp(request: OTPRequest, background_tasks: BackgroundTasks):
     """
     Submits OTP code to the running automation session.
     """
-    logger.info(f"Received OTP: {request.otp}, Action: {request.action}")
+    logger.info(f"Received OTP, Action: {request.action}")
     config_manager.update_status("Submitting OTP...")
     
     try:

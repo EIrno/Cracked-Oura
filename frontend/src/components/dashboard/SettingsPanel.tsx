@@ -6,6 +6,7 @@ import { X, Loader2, AlertCircle, Download, Copy, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { api, type AutomationStatusResponse } from '@/lib/api';
+import { JobTerminal } from './JobTerminal';
 
 interface SettingsPanelProps {
     onClose: () => void;
@@ -20,7 +21,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [logs, setLogs] = useState<string[]>([]);
-    const [activeTab, setActiveTab] = useState<'automation' | 'layout'>('automation');
+    const [activeTab, setActiveTab] = useState<'automation' | 'layout' | 'jobs'>('automation');
 
     const [dailySyncTime, setDailySyncTime] = useState("09:00");
 
@@ -212,9 +213,25 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 >
                     Layout
                 </button>
+                <button
+                    className={cn(
+                        "flex-1 py-3 text-sm font-medium border-b-2 transition-colors",
+                        activeTab === 'jobs'
+                            ? "border-primary text-primary"
+                            : "border-transparent text-muted-foreground hover:text-foreground"
+                    )}
+                    onClick={() => setActiveTab('jobs')}
+                >
+                    Jobs
+                </button>
             </div>
 
-            <div className="flex-1 p-6 space-y-6 overflow-y-auto">
+            <div className={cn(
+                "flex-1 overflow-y-auto",
+                activeTab === 'jobs' ? "min-h-0 flex flex-col p-4" : "p-6 space-y-6"
+            )}>
+                {activeTab === 'jobs' && <JobTerminal />}
+
                 {activeTab === 'automation' && (
                     <>
                         {/* Automation Config */}
