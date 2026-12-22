@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +24,70 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
     const [dailySyncTime, setDailySyncTime] = useState("09:00");
 
+    const pollTimer = useRef<number | undefined>(undefined);
+
+    const addLog = useCallback((msg: string) => setLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]), []);
+
+    // Follows a background sync until the backend reports that it has finished.
+    // The backend uses its own status words: "Processing" (and other progress
+    // text) while running, then "Idle" on success or "Error" on failure.
+    const pollStatus = useCallback(() => {
+        window.clearInterval(pollTimer.current);
+        let lastReport = '';
+
+        const timer = window.setInterval(async () => {
+            try {
+                const data = await api.checkStatus();
+                if (pollTimer.current !== timer) return; // stopped while waiting
+
+                const jobStatus: string = data.status;
+                if (jobStatus === 'Idle') {
+                    window.clearInterval(timer);
+                    pollTimer.current = undefined;
+                    setStatus('completed');
+                    setLoading(false);
+                    addLog(data.message || "Sync complete.");
+                } else if (/^error|failed/i.test(jobStatus)) {
+                    window.clearInterval(timer);
+                    pollTimer.current = undefined;
+                    const reason = data.message || jobStatus;
+                    setStatus('error');
+                    setError(reason);
+                    setLoading(false);
+                    addLog(`Error: ${reason}`);
+                } else {
+                    // Still running; only log when something changed
+                    const report = data.message ? `${jobStatus}: ${data.message}` : jobStatus;
+                    if (report !== lastReport) addLog(report);
+                    lastReport = report;
+                }
+            } catch (err) {
+                console.error("Polling error", err);
+            }
+        }, 5000);
+        pollTimer.current = timer;
+    }, [addLog]);
+
+    useEffect(() => {
+        // Pick up a sync that was started before the panel was (re)opened
+        let cancelled = false;
+        api.checkStatus()
+            .then(data => {
+                const jobStatus: string = data.status;
+                if (cancelled || jobStatus !== 'Processing') return;
+                setStatus('exporting');
+                setLoading(true);
+                pollStatus();
+            })
+            .catch(err => console.error("Failed to fetch sync status", err));
+
+        return () => {
+            cancelled = true;
+            window.clearInterval(pollTimer.current);
+            pollTimer.current = undefined;
+        };
+    }, [pollStatus]);
+
     useEffect(() => {
         // Fetch settings on mount
         api.getSettings()
@@ -33,8 +97,6 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             })
             .catch(err => console.error("Failed to fetch settings", err));
     }, []);
-
-    const addLog = (msg: string) => setLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
 
     const handleSaveSettings = async () => {
         setLoading(true);
@@ -113,31 +175,6 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             addLog(`Error: ${err.message}`);
             setLoading(false);
         }
-    };
-
-    const pollStatus = async () => {
-        const interval = setInterval(async () => {
-            try {
-                const data = await api.checkStatus();
-
-                if (data.status === 'completed' || data.status === 'ready_to_download') {
-                    clearInterval(interval);
-                    setStatus('ready_to_download');
-                    setLoading(false);
-                    addLog("Export ready for download!");
-                } else if (data.status === 'error') {
-                    clearInterval(interval);
-                    setStatus('error');
-                    setError("Export failed on server.");
-                    setLoading(false);
-                } else {
-                    // Still processing
-                    addLog(`Status: ${data.status}`);
-                }
-            } catch (err) {
-                console.error("Polling error", err);
-            }
-        }, 5000);
     };
 
     const handleDownload = async () => {
@@ -260,7 +297,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
                             <div className="grid grid-cols-1 gap-3">
                                 {/* Login Flow */}
-                                {status === 'idle' && (
+                                {(status === 'idle' || status === 'error') && (
                                     <div className="space-y-3 p-3 border rounded-lg">
                                         <Label>Login</Label>
                                         <Input
